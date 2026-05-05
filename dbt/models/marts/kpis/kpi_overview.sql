@@ -1,0 +1,26 @@
+select 
+    tax_year,
+
+    sum(total_returns) as total_returns,
+    sum(active_offices) as active_offices,
+    sum(unique_customers) as unique_customers,
+    sum(unique_preparers) as unique_preparers,
+    sum(total_agi) as total_agi,
+    avg(avg_agi) as avg_agi,
+    sum(total_refund) as total_refund,
+    avg(avg_refund) as avg_refund,
+    sum(accepted_count) as accepted_count,
+    sum(rejected_count) as rejected_count,
+    sum(walkout_count) as walkout_count,
+    sum(pending_count) as pending_count,
+    avg(submission_rate_pct) as submission_rate_pct,
+    avg(acceptance_rate_pct) as acceptance_rate_pct,
+    avg(avg_days_to_first_submit) as avg_days_to_first_submit,
+    avg(avg_days_to_completion) as avg_days_to_completion,
+    sum(simple_returns) as simple_returns,
+    sum(complex_returns) as complex_returns,
+    sum(business_returns) as business_returns,
+    
+    current_timestamp as calculated_at
+from {{ ref('kpi_by_office') }}
+group by tax_year

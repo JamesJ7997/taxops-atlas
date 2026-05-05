@@ -1,0 +1,12 @@
+taxops_atlas:                             # name of the dbt profile (must match dbt_project.yml)
+  target: dev                             # Which environment to use/run by default, points to "dev" below
+  outputs:                                # list of possible connection configs 
+    dev:                                  # Name of this environment
+      type: postgres                      # Type of database
+      host: docker_analytics_postgres    # Hostname/IP from the docker-compose file
+      port: 5432                          # Port
+      user: taxops_analytics              # Username
+      password: taxops_analytics          # Password
+      dbname: taxops_analytics            # Database name
+      schema: dev                      # Schema name
+      threads: 4                          # How many parallel queries dbt can run at once

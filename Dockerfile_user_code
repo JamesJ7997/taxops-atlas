@@ -1,0 +1,37 @@
+FROM python:3.13-slim
+
+RUN pip install \
+    dagster \
+    dagster-postgres \
+    dagster-dg-cli \
+    dagster-docker \
+    dagster-dbt \
+    dbt-core==1.11.8 \
+    dbt-postgres==1.10.0 \
+    dbt-duckdb==1.10.1 \
+    faker \
+    python-dotenv \
+    polars===1.39.3 \
+    pandas==3.0.2 \
+    pyarrow==23.0.1 \
+    psycopg2-binary
+
+    
+# Set up the project structure to match what load_from_defs_folder expects
+WORKDIR /opt/dagster/project
+
+# Copy the entire project structure
+COPY pyproject.toml /opt/dagster/project/
+COPY src /opt/dagster/project/src/
+
+# Set Python path so it can find the taxops_atlas module
+ENV PYTHONPATH="/opt/dagster/project/src:${PYTHONPATH}"
+
+# Set working directory to where definitions.py is
+WORKDIR /opt/dagster/project/src/taxops_atlas
+
+EXPOSE 4000
+
+HEALTHCHECK --timeout=1s --start-period=3s --interval=3s --retries=20 CMD ["dagster", "api", "grpc-health-check", "-p", "4000"]
+
+CMD ["dagster", "code-server", "start", "-h", "0.0.0.0", "-p", "4000", "-f", "definitions.py"]

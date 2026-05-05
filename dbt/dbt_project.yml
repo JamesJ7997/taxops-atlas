@@ -1,0 +1,38 @@
+name: 'taxops_atlas'            # Must match your projfilen name in profiles.yml
+version: '1.0.0'                # Semantic versioning for your project
+config-version: 2               # dbt's internal config format (always 2 for modern dbt)
+
+profile: 'taxops_atlas'         # Links to the profile name in profiles.yml
+
+model-paths: ["models"]         # Directory where your model files are stored
+analysis-paths: ["analyses"]    # Where analytical queries live (not materialized)
+test-paths: ["tests"]           # Where custom data tests live
+seed-paths: ["seeds"]           # Where static data files (CSVs) live
+macro-paths: ["macros"]         # Where reusable SQL macros live
+snapshot-paths: ["snapshots"]   # Where SCD Type 2 snapshots live
+
+target-path: "target"           # Where dbt puts compiled SQL and artifacts
+clean-targets:                  # Directories to clean when running 'dbt clean'
+  - "target"                    
+  - "dbt_packages"
+
+models:                         # Configuration for how models should behave
+  taxops_atlas:                 # Project name as namespace
+    staging:                    # Everything in models/staging/
+      +materialized: view       # Create as views (fast, no storage, computed on query)
+      +schema: staging          # Put in "staging" schema (e.g., staging.stg_customers)
+    marts:                      # Everything in models/marts/
+      +materialized: table      # Create as tables (stored, faster to query repeatedly)
+      dimensions:               # Everything in marts/dimensions/
+        +schema: silver         # Put in "silver" schema (e.g., silver.dim_customers)
+      facts:                    # Everything in marts/facts/
+        +schema: silver         # Put in "silver" schema (e.g., silver.fct_orders)
+      kpis:                     # Everything in marts/kpis/
+        +schema: gold           # Put in "gold" schema (e.g., gold.kpi_customer_lifetime_value)
+      preparer_performance:     # Everything in marts/preparer_performance/
+        +schema: gold           # Put in "gold" schema (e.g., gold.preparer_performance)
+      geography:                # Everything in marts/geography/
+        +schema: gold           # Put in "gold" schema (e.g., gold.geography)
+      trends:                   # Everything in marts/trends/
+        +schema: gold           # Put in "gold" schema (e.g., gold.trends)
+      

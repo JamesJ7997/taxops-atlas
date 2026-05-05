@@ -1,0 +1,173 @@
+services:
+    # This service runs the postgres DB used by dagster for run storage, schedule storage,
+    # and event log storage. Depending on the hardwar you run this Compose on, you may be able
+    # to reduce the interval and timeout in the healthcheck to speed up your 'docker-compose up' times.
+    docker_dagster_postgres:
+        image: postgres:15
+        environment:
+            POSTGRES_USER: dagster
+            POSTGRES_PASSWORD: dagster
+            POSTGRES_DB: dagster
+        ports:
+            - "5432:5432"
+        networks:
+            - dagster_network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U dagster -d dagster"]
+            interval: 10s
+            timeout: 8s
+            retries: 5
+
+    # This service runs the postgres DB used by dbt and Shaper, and any Python based assets as needed
+    # to store data for the Medallion architecture
+    docker_analytics_postgres:
+        image: postgres:15.3-alpine
+        container_name: taxops_analytics_postgres
+        restart: always
+        environment:
+            POSTGRES_USER: taxops_analytics
+            POSTGRES_PASSWORD: taxops_analytics
+            POSTGRES_DB: taxops_analytics
+        ports:
+            - "5433:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        networks:
+            - dagster_network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U taxops_analytics -d taxops_analytics"]
+            interval: 10s
+            timeout: 8s
+            retries: 5
+
+    # This service runs the gRPC server that loads your user code, in both dagster-webserver
+    # and dagster-daemon. By setting DAGSTER_CURRENT_IMAGE to its own image, we tell the
+    # run launcher to use this same image when launching runs in a new container as well.
+    # Multiple containers like this can be deployed separately - each just needs to run on
+    # its own port, and have its own entry in the workspace.yaml file that's loaded by the
+    # webserver.
+    docker_dagster_user_code:
+        build:
+            context: .
+            dockerfile: ./Dockerfile_user_code
+        container_name: docker_dagster_user_code
+        image: docker_dagster_user_code_image
+        restart: always
+        environment:
+            DAGSTER_POSTGRES_USER: dagster
+            DAGSTER_POSTGRES_PASSWORD: dagster
+            DAGSTER_POSTGRES_DB: dagster
+            DAGSTER_CURRENT_IMAGE: docker_dagster_user_code_image
+        networks:
+            - dagster_network
+        volumes:
+            - ./src:/opt/dagster/project/src
+            - ./dbt:/opt/dagster/project/dbt
+            - /var/run/docker.sock:/var/run/docker.sock
+        user: "root"
+
+
+    # This service runs dagster-webserver, which loas your use code from the user code container.
+    # Since our instance uses the QueuedRunCoordinator, any runs submitted from the webserver will be put on
+    # a queue and later dequeued and launched by the dagster-daemon.
+    docker_dagster_webserver:
+        build:
+            context: .
+            dockerfile: ./Dockerfile_dagster
+        entrypoint:
+            - dagster-webserver
+            - -h
+            - '0.0.0.0'
+            - -p
+            - '3000'
+            - -w
+            - workspace.yaml
+        container_name: docker_dagster_webserver
+        expose:
+            - "3000"
+        ports:
+            - "3000:3000"
+        environment:
+            DAGSTER_POSTGRES_USER: dagster
+            DAGSTER_POSTGRES_PASSWORD: dagster
+            DAGSTER_POSTGRES_DB: dagster
+        volumes: # mKE DOCKER CLIENT ACCESSIBLE SO WE CAN TERMINATE CONTAINERS FROM THE WEBSERVER
+            - /var/run/docker.sock:/var/run/docker.sock
+            - /tmp/io_manager_storage:/tmp/io_manager_storage
+            - ./dagster.yaml:/opt/dagster/dagster_home/dagster.yaml  # add this
+        networks:
+            - dagster_network
+        depends_on:
+            docker_dagster_postgres:
+                condition: service_healthy
+            docker_dagster_user_code:
+                condition: service_healthy
+
+    # This service runs the dagster-daemon process, which is responsible for taking runs
+    # off of the queue and launching them, as well as creating runs from schedules for sensors.
+    docker_dagster_daemon:
+        build:
+            context: .
+            dockerfile: ./Dockerfile_dagster
+        entrypoint:
+            - dagster-daemon
+            - run
+        container_name: docker_dagster_daemon
+        restart: on-failure
+        environment:
+            DAGSTER_POSTGRES_USER: dagster
+            DAGSTER_POSTGRES_PASSWORD: dagster
+            DAGSTER_POSTGRES_DB: dagster
+        volumes: # Make Docker client accessible so we can LAUNCH containers using HOST DOCKER
+            - /var/run/docker.sock:/var/run/docker.sock
+            - /tmp/io_manager_storage:/tmp/io_manager_storage
+            - ./dagster.yaml:/opt/dagster/dagster_home/dagster.yaml
+        networks:
+            - dagster_network
+        depends_on:
+            docker_dagster_postgres:
+                condition: service_healthy
+            docker_dagster_user_code:
+                condition: service_healthy
+            
+    # --- VISUALIZATION: Shaper ---
+    docker_shaper:
+        image: taleshape/shaper:latest
+        container_name: taxops_shaper
+        restart: always
+        ports:
+            - "8080:5454"
+        volumes:
+            - ./shaper/init.sql:/init.sql
+        environment:
+            SHAPER_INIT_SQL_FILE: /init.sql
+            LC_ALL: en_US.UTF-8
+            LANG: en_US.UTF-8
+        networks:
+            - dagster_network
+        depends_on:
+            docker_analytics_postgres:
+                condition: service_healthy
+
+    
+    # --- Tools ---
+    docker_tools:
+        build:
+            context: .
+            dockerfile: ./Dockerfile_tools
+        container_name: taxops_tools
+        restart: unless-stopped
+        volumes:
+            - ./:/opt/dagster/taxops_atlas
+        working_dir: /opt/dagster/taxops_atlas
+        networks:
+            - dagster_network
+        command: ["tail", "-f", "/dev/null"]
+
+networks:
+    dagster_network:
+        driver: bridge
+        name: dagster_network
+
+volumes:
+    postgres_data:

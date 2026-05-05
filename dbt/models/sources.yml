@@ -1,0 +1,22 @@
+version: 2
+
+sources:
+  - name: bronze                      # name you'll use in models: {{ source('bronze', 'table_name') }}
+    schema: bronze                    # actual postgres schema where the tables live
+    database: taxops_analytics        # postgres database name (optional but explicit)
+    tables:
+      - name: raw_regions             # Matches the seeded table: bronze.raw_regions
+        description: "Tax company regions data"
+      - name: raw_entities            # Matches: bronze.raw_entities
+        description: "Tax company entities data"
+      - name: raw_offices             # Matches: bronze.raw_offices
+        description: "Tax company offices data"
+        meta:
+          dagster:
+            deps: ["raw_regions"]
+      - name: raw_customers           # Matches: bronze.raw_customers
+        description: "Tax company customers data"
+      - name: raw_preparers           # Matches: bronze.raw_preparers
+        description: "Tax company preparers data"
+      - name: raw_returns             # Matches: bronze.raw_returns
+        description: "Tax company returns data"

@@ -1,0 +1,5 @@
+load_from:
+  - grpc_server:
+      host: docker_dagster_user_code
+      port: 4000
+      location_name: "taxops_atlas"

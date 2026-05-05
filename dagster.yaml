@@ -1,0 +1,26 @@
+storage:
+  postgres:
+    postgres_db:
+      username: dagster
+      password: dagster
+      hostname: docker_dagster_postgres
+      db_name: dagster
+      port: 5432
+
+run_coordinator:
+  module: dagster.core.run_coordinator
+  class: QueuedRunCoordinator
+
+run_launcher:
+  module: dagster_docker
+  class: DockerRunLauncher
+  config:
+    env_vars:
+      - DAGSTER_POSTGRES_USER
+      - DAGSTER_POSTGRES_PASSWORD
+      - DAGSTER_POSTGRES_DB
+    network: dagster_network
+    container_kwargs:
+      volumes:
+        - /home/wolfj/projects/taxops-atlas/src:/opt/dagster/project/src
+      auto_remove: true
